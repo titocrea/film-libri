@@ -1,0 +1,8 @@
+{
+  // istruzioni per Cloudflare: pubblica lo sportello dei prezzi (sportello/worker.js). L'app non usa questo file
+  "name": "prezzi-collezione",
+  "main": "sportello/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false
+}
