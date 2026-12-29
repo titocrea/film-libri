@@ -1,6 +1,6 @@
 /* Scaffale: apre l'app senza connessione. Tocca SOLO le memorie che iniziano per "scaffale-":
    le altre app sullo stesso indirizzo github.io hanno le loro. */
-const V='scaffale-app-d87591a9',COP='scaffale-copertine',MAX=500;
+const V='scaffale-app-45a498c6',COP='scaffale-copertine',MAX=500;
 const BASE=['./','manifest.webmanifest','icon-192.png','apple-touch-icon.png'];
 const IMG=['image.tmdb.org','www.ibs.it','img2.libreriauniversitaria.it','covers.openlibrary.org'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(BASE.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));

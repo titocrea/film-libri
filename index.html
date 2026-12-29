@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=' 'sha256-0vDoCD/gRCmb9DB0TFZXRKROXx1ecopZyUP8Z7kyMco='; style-src 'unsafe-inline'; style-src-elem 'sha256-UHmYed79QlliOuKYwKctf/RDdI9uaBbmBvg7eFTzXjY='; style-src-attr 'unsafe-inline'; font-src data:; img-src 'self' data: blob: https://image.tmdb.org https://www.ibs.it https://img2.libreriauniversitaria.it https://covers.openlibrary.org https://archive.org https://*.archive.org; connect-src 'self' https://api.themoviedb.org https://openlibrary.org; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=' 'sha256-03WF2D1wJNMmdcljmJkZjcQg4qtMrO0Sw7XuT3+dHE4='; style-src 'unsafe-inline'; style-src-elem 'sha256-m0APNVIqjcHhYkQuP7UoQFcuQ/5Xs/DCxwdPBDCsu14='; style-src-attr 'unsafe-inline'; font-src data:; img-src 'self' data: blob: https://image.tmdb.org https://www.ibs.it https://img2.libreriauniversitaria.it https://covers.openlibrary.org https://archive.org https://*.archive.org; connect-src 'self' https://api.themoviedb.org https://openlibrary.org; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Collezione</title>
@@ -603,6 +603,10 @@ b.sf {
 .nu .tn {
   grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
 }
+.nh .tn ~ .m {
+  font-size: 15px;
+  margin-top: 10px;
+}
 .nh .ch {
   margin: 16px 0 22px;
 }
@@ -678,6 +682,10 @@ b.sf {
   box-shadow:
     inset 0 2px 0 #ffffff24,
     inset 0 -2px 0 #0000002e;
+}
+.gb small {
+  display: block;
+  font-size: 14px;
 }
 .gb b {
   font-weight: 600;
@@ -824,6 +832,39 @@ nav .on {
   align-items: center;
   min-height: 52px;
   border-bottom: 1px solid var(--s3);
+}
+.pm {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  gap: 6px;
+}
+.pm button {
+  height: 44px;
+  border-radius: 8px;
+  background: var(--s3);
+  font-size: 22px;
+  font-weight: 600;
+}
+.pm input {
+  text-align: center;
+}
+.sl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0 20px;
+}
+.sl label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 58px auto;
+  gap: 8px;
+  align-items: center;
+  min-height: 52px;
+  border-bottom: 1px solid var(--s3);
+  font-size: 15px;
+}
+.sl input {
+  text-align: center;
+  padding: 0 6px;
 }
 input,
 select {
@@ -2077,17 +2118,19 @@ const VISTE = {
     const Y = new Date().getFullYear(),
       y = vista.y || Y,
       D = (k) => [...stato.it.values()].filter((x) => x.k === k && x.st === 'done'),
-      /* una voce per ogni visione con la data */ ev = (k) =>
+      SEMPRE = -1,
+      ora = y === Y || y === SEMPRE,
+      sing = (n, a, b) => (n === 1 ? a : b),
+      /* una voce per ogni visione, anche senza data: quelle contano solo in Sempre */ tutte = (k) =>
         [...stato.it.values()]
           .filter((x) => x.k === k)
-          .flatMap((x) =>
-            volte(x)
-              .map((z, i) => ({ ...x, d: z.d, b: z.b, st: 'done', re: i > 0 }))
-              .filter((z) => z.d),
-          ),
-      EV = { film: ev('film'), serie: ev('serie'), libro: ev('libro') },
+          .flatMap((x) => volte(x).map((z, i) => ({ ...x, d: z.d, b: z.b, st: 'done', re: i > 0 }))),
+      EV = { film: tutte('film'), serie: tutte('serie'), libro: tutte('libro') },
+      /* quello che si sta guardando o leggendo adesso */ corso = (k) => (ora ? elencoDi(k, 'now') : []),
+      sc = corso('serie'),
+      lc = corso('libro'),
       un = (l) => [...new Map(l.map((x) => [x.id, x])).values()],
-      iny = (l) => l.filter((x) => (x.d || '').startsWith(String(y))),
+      iny = (l) => (y === SEMPRE ? l : l.filter((x) => (x.d || '').startsWith(String(y)))),
       f = iny(EV.film),
       s = iny(EV.serie),
       b = iny(EV.libro),
@@ -2101,26 +2144,61 @@ const VISTE = {
           Y,
           ...Object.values(EV)
             .flat()
+            .filter((x) => x.d)
             .map((x) => +x.d.slice(0, 4)),
         ]),
       ].sort((a, b) => b - a),
-      mese = (l) =>
-        MESI_BREVI.map((n, i) => [
-          n,
-          l.filter((x) => +x.d.slice(5, 7) === i + 1).sort((a, b) => a.d.localeCompare(b.d)),
-        ]);
+      perData = (l) => l.sort((a, b) => a.d.localeCompare(b.d)),
+      /* le righe dei film: i mesi dell'anno, oppure un anno per riga */
+      righe =
+        y === SEMPRE
+          ? [
+              ...ys.map((n) => [n, perData(f.filter((x) => x.d.startsWith(String(n))))]),
+              ['n.d.', f.filter((x) => !x.d)],
+            ].filter((r) => r[1].length)
+          : MESI_BREVI.map((n, i) => [n, perData(f.filter((x) => +x.d.slice(5, 7) === i + 1))]);
     const pg = (l) => l.reduce((s, x) => s + (x.p || 0), 0),
       mini = (x) =>
         immagine(x, 'mi', 'w92', `loading="lazy" title="${esc(x.t)}"`) ||
         `<span title="${esc(x.t)}" style="background:${coloriDi(x)[0]}"></span>`;
-    const MF = mese(f);
-    const fm = MF.map(
-      ([n, l]) =>
-        `<div class="mm${l.length ? '' : ' vu'}"><span>${n}</span><div class="ps">` +
-        `${l.map(mini).join('')}</div><b>${l.length || ''}</b></div>`,
-    ).join('');
+    const fm = righe
+      .map(
+        ([n, l]) =>
+          `<div class="mm${l.length ? '' : ' vu'}"><span>${n}</span><div class="ps">` +
+          `${l.slice(-40).map(mini).join('')}</div><b>${l.length || ''}</b></div>`,
+      )
+      .join('');
+    const QUANTI = 60; /* righe al massimo in un elenco: in Sempre i libri possono essere centinaia */
+    const riga = (x, sotto, quota, destra) =>
+      `<button class="gb" data-a="open" data-id="${esc(x.id)}">${mini(x)}<span>${esc(x.t)}` +
+      (sotto ? `<small class="m">${sotto}</small>` : '') +
+      (quota == null
+        ? ''
+        : `<i style="width:${Math.max(3, quota * 100)}%;background:${coloriDi(x)[0]}"></i>`) +
+      `</span><b>${destra}</b></button>`;
+    const altri = (l) =>
+      l.length > QUANTI ? `<p class="msg">e altri ${migliaia(l.length - QUANTI)}</p>` : '';
+    const sm =
+      sc
+        .map((x) => {
+          const t = episodiInTutto(x),
+            v = episodiVisti(x);
+          return riga(
+            x,
+            `in corso, stagione ${x.s || 1}, episodio ${x.e || 0}`,
+            t ? Math.min(1, v / t) : null,
+            t ? `${v} / ${t}` : migliaia(v),
+          );
+        })
+        .join('') +
+        [...s]
+          .sort((a, b) => b.d.localeCompare(a.d))
+          .slice(0, QUANTI)
+          .map((x) => riga(x, '', 1, plurale(episodiInTutto(x), 'episodio', 'episodi')))
+          .join('') +
+        altri(s) || `<p class="msg">Nessuna serie ${y === SEMPRE ? 'finita o in corso' : 'quest’anno'}.</p>`;
     /* giorni per libro: dall'inizio segnato; altrimenti dalla fine del libro precedente, se dista meno di 90 giorni */
-    const G = [...EV.libro].sort((a, b) => a.d.localeCompare(b.d) || (a.o || 0) - (b.o || 0)),
+    const G = EV.libro.filter((x) => x.d).sort((a, b) => a.d.localeCompare(b.d) || (a.o || 0) - (b.o || 0)),
       dd = giorni,
       gg = new Map(
         G.map((x, i) => {
@@ -2131,19 +2209,22 @@ const VISTE = {
           return [x, ini || (n > 0 && n < 90) ? n : 0];
         }),
       ),
-      B = G.filter((x) => b.includes(x)),
+      B = [...G.filter((x) => b.includes(x)), ...b.filter((x) => !x.d)],
       K = B.filter((x) => gg.get(x)),
       mx = Math.max(1, ...K.map((x) => gg.get(x))),
       tg = K.reduce((t, x) => t + gg.get(x), 0);
     const bm =
-        B.map((x) => {
-          const n = gg.get(x);
-          return (
-            `<button class="gb" data-a="open" data-id="${esc(x.id)}">${mini(x)}<span>${esc(x.t)}` +
-            `<i style="width:${Math.max(3, (n / mx) * 100)}%;background:${coloriDi(x)[0]}"></i>` +
-            `</span><b>${n ? plurale(n, 'giorno', 'giorni') : ''}</b></button>`
-          );
-        }).join('') || '<p class="msg">Nessun libro finito quest’anno.</p>',
+        altri(B).replace('e altri', 'Prima di questi, altri') +
+          B.slice(-QUANTI)
+            .map((x) => {
+              const n = gg.get(x);
+              return riga(x, '', (n || 0) / mx, n ? plurale(n, 'giorno', 'giorni') : '');
+            })
+            .join('') +
+          lc
+            .map((x) => riga(x, 'in lettura', null, `pag. ${x.pos || 0}${x.p ? ' / ' + x.p : ''}`))
+            .join('') ||
+        `<p class="msg">Nessun libro ${y === SEMPRE ? 'finito o in lettura' : 'finito quest’anno'}.</p>`,
       bs = tg ? `in media ${migliaia(tg / K.length)} giorni, ${migliaia(pg(K) / tg)} pagine al giorno` : '';
     const top = (l, g) => {
       const o = {};
@@ -2170,6 +2251,21 @@ const VISTE = {
           .join('') || '<p class="msg">Ancora niente.</p>'
       );
     };
+    const episodiTotali = [...s.map(episodiInTutto), ...sc.map(episodiVisti)].reduce((t, n) => t + n, 0),
+      pagineTotali = pg(b) + lc.reduce((t, x) => t + (x.pos || 0), 0),
+      /* quello che c'è ma non si vede in questa pagina: senza data, e in lista */
+      conta = (l) =>
+        [
+          ['film', 'film', 'film'],
+          ['serie', 'serie', 'serie'],
+          ['libro', 'libro', 'libri'],
+        ]
+          .map(([k, a, z]) => [un(l(k)).length, a, z])
+          .filter(([n]) => n)
+          .map(([n, a, z]) => plurale(n, a, z))
+          .join(', '),
+      senza = y === SEMPRE ? '' : conta((k) => EV[k].filter((x) => !x.d)),
+      lista = ora ? conta((k) => elencoDi(k, 'todo')) : '';
     const best = [...f, ...s]
         .filter((x) => x.i)
         .sort((a, b) => (b.r || 0) - (a.r || 0) || b.d.localeCompare(a.d))[0],
@@ -2177,18 +2273,30 @@ const VISTE = {
         [
           un(f).length,
           `film${ri(f, 'rivisto', 'rivisti')}, ` +
-            migliaia(f.reduce((s, x) => s + (x.du || 0), 0) / 60) +
-            ' ore',
+            plurale(Math.round(f.reduce((s, x) => s + (x.du || 0), 0) / 60), 'ora', 'ore'),
         ],
+        /* se di finite non ce ne sono, si contano quelle in corso */
+        sc.length && !s.length
+          ? [sc.length, `serie in corso, ${plurale(episodiTotali, 'episodio', 'episodi')}`]
+          : [
+              un(s).length,
+              `${sing(un(s).length, 'serie finita', 'serie finite')}${ri(s, 'rivista', 'riviste')}, ` +
+                (sc.length ? `${sc.length} in corso, ` : '') +
+                plurale(episodiTotali, 'episodio', 'episodi'),
+            ],
+        lc.length && !b.length
+          ? [
+              lc.length,
+              `${sing(lc.length, 'libro', 'libri')} in lettura, ${plurale(pagineTotali, 'pagina', 'pagine')}`,
+            ]
+          : [
+              un(b).length,
+              `${sing(un(b).length, 'libro', 'libri')}${ri(b, 'riletto', 'riletti')}, ` +
+                (lc.length ? `${lc.length} in lettura, ` : '') +
+                plurale(pagineTotali, 'pagina', 'pagine'),
+            ],
         [
-          un(s).length,
-          `serie finite${ri(s, 'rivista', 'riviste')}, ` +
-            migliaia(s.reduce((t, x) => t + episodiInTutto(x), 0)) +
-            ' episodi',
-        ],
-        [un(b).length, `libri${ri(b, 'riletto', 'riletti')}, ${migliaia(pg(b))} pagine`],
-        [
-          rr.length ? (rr.reduce((s, x) => s + x.r, 0) / rr.length).toFixed(1).replace('.', ',') : '0',
+          rr.length ? (rr.reduce((s, x) => s + x.r, 0) / rr.length).toFixed(1).replace('.', ',') : '–',
           'voto medio',
         ],
       ];
@@ -2197,11 +2305,19 @@ const VISTE = {
       (best ? `<img class="bl" alt="" src="${esc(indirizzoLocandina(best.i, 'w342'))}">` : '') +
       '<div><h1>Numeri</h1><div class="ch">' +
       ys
-        .map((n) => `<button class="${n === y ? 'on' : ''}" data-a="yr" data-n="${n}">${n}</button>`)
+        .concat(SEMPRE)
+        .map(
+          (n) =>
+            `<button class="${n === y ? 'on' : ''}" data-a="yr" data-n="${n}">${n === SEMPRE ? 'Sempre' : n}</button>`,
+        )
         .join('') +
       '</div><div class="tot tn">' +
       t4.map(([n, l]) => `<div><b>${n}</b><span class="m">${l}</span></div>`).join('') +
-      `</div></div></section><div class="two"><div><h2>Film al mese</h2>${fm}</div>` +
+      '</div>' +
+      (senza ? `<p class="m">Senza data: ${senza}. Li trovi in Sempre.</p>` : '') +
+      (lista ? `<p class="m">In lista: ${lista}.</p>` : '') +
+      `</div></section><div class="two"><div><h2>${y === SEMPRE ? 'Film per anno' : 'Film al mese'}</h2>${fm}` +
+      `<h2>Serie</h2>${sm}</div>` +
       '<div class="gl"><h2>Un libro dopo l’altro</h2>' +
       (bs ? `<p class="m" style="margin:-6px 0 8px">${bs}</p>` : '') +
       `${bm}</div><div><h2>Registi più visti<small>sempre</small></h2>` +
@@ -2828,6 +2944,25 @@ const prezziScheda = (x) => {
   );
 };
 let aperta = null;
+/* stagioni: quante sono e quanti episodi ha ciascuna; una nuova parte con gli episodi dell'ultima */
+const righeStagioni = (l) =>
+  l
+    .map(
+      (n, i) =>
+        `<label><span>Stagione ${i + 1}</span><input class="e-ep" inputmode="numeric" value="${n || ''}"` +
+        ` aria-label="Episodi della stagione ${i + 1}"><small class="m">ep.</small></label>`,
+    )
+    .join('');
+const stagioniScritte = () =>
+  [...document.querySelectorAll('.e-ep')].map((e) => Math.min(9999, Math.round(numeroScritto(e.value) || 0)));
+const cambiaStagioni = (n) => {
+  const l = stagioniScritte(),
+    q = Math.max(0, Math.min(99, Math.round(n || 0)));
+  while (l.length < q) l.push(l.at(-1) || 10);
+  l.length = q;
+  $('#e-sl').innerHTML = righeStagioni(l);
+  $('#e-ns').value = q;
+};
 const apriScheda = (x) => {
   aperta = structuredClone(x);
   const B = x.k === 'libro',
@@ -2867,13 +3002,14 @@ const apriScheda = (x) => {
       '</div><div id="e-v"></div>' +
       (R
         ? '<div data-s="now">' +
-          campo('Stagione', `<input id="e-s" inputmode="numeric" value="${x.s || 1}">`) +
+          campo('Sono alla stagione', `<input id="e-s" inputmode="numeric" value="${x.s || 1}">`) +
           campo('Ultimo episodio visto', `<input id="e-e" inputmode="numeric" value="${x.e || 0}">`) +
           '</div>' +
-          campo(
-            'Episodi per stagione',
-            `<input id="e-ss" value="${esc((x.ss || []).join(', '))}" placeholder="10, 10, 8">`,
-          )
+          '<div class="fd"><span>Stagioni</span><span class="pm">' +
+          '<button type="button" data-a="stagioni" data-n="-1" aria-label="Togli una stagione">−</button>' +
+          `<input id="e-ns" inputmode="numeric" aria-label="Quante stagioni" value="${(x.ss || []).length}">` +
+          '<button type="button" data-a="stagioni" data-n="1" aria-label="Aggiungi una stagione">+</button>' +
+          `</span></div><div class="sl" id="e-sl">${righeStagioni(x.ss || [])}</div>`
         : '') +
       (B
         ? '<div data-s="now done">' +
@@ -3042,7 +3178,9 @@ const visioni = () => {
    togliere. m è il suo segno provvisorio finché la scheda è aperta: 1 spostata, 2 anche ricominciata da capo */
 const allineaScheda = () => {
   const v = $('#e-st').value,
-    re = aperta.st === 'done' && v !== 'done' && stato.it.has(aperta.id),
+    /* aggiunta oggi come finita e cambiata subito: è una correzione, non una seconda volta */
+    correzione = aperta.a === oggi() && (!aperta.d || aperta.d === oggi()) && !aperta.v,
+    re = aperta.st === 'done' && v !== 'done' && stato.it.has(aperta.id) && !correzione,
     val = (i, x) => {
       const e = $('#' + i);
       if (e) e.value = x;
@@ -3057,7 +3195,9 @@ const allineaScheda = () => {
     aperta.m = 2;
     val('e-b', oggi());
     val('e-pos', 0);
-    val('e-s', 1);
+    /* se è uscita una stagione nuova si riparte da quella, altrimenti dalla prima */
+    const c = (aperta.ss || []).length;
+    val('e-s', c && stagioniScritte().length > c ? c + 1 : 1);
     val('e-e', 0);
   }
   if (!re && aperta.m) {
@@ -3080,15 +3220,17 @@ const salvaScheda = async () => {
     messaggio('La data di inizio viene dopo quella di fine');
     return g('e-b').focus();
   }
+  const vuota = [...document.querySelectorAll('.e-ep')].find((e) => !numeroScritto(e.value));
+  if (vuota) {
+    messaggio('Scrivi quanti episodi ha questa stagione');
+    return vuota.focus();
+  }
   const era = stato.it.get(x.id);
   x.st = g('e-st').value;
   x.r = +$('.stars').dataset.r || null;
   if (x.st === 'done') x.d = g('e-d').value || '';
-  if (g('e-ss')) {
-    x.ss = g('e-ss')
-      .value.split(/[^\d]+/)
-      .map(Number)
-      .filter(Boolean);
+  if (g('e-ns')) {
+    x.ss = stagioniScritte();
     if (x.st === 'now') {
       x.s = Math.max(1, Math.min(x.ss.length || 99, numeroScritto(g('e-s').value) || 1));
       x.e = Math.min(x.ss[x.s - 1] || 999, numeroScritto(g('e-e').value) || 0);
@@ -3448,7 +3590,8 @@ const scegliTitolo = async (x) => {
     a: oggi(),
     o: Date.now(),
     st: vista.t[vista.v] === 'todo' ? 'todo' : 'done',
-    d: '',
+    /* senza data non entrerebbe in nessun anno di Numeri: si propone oggi, e si può cambiare */
+    d: vista.t[vista.v] === 'todo' ? '' : oggi(),
     co: c,
     ...y,
   });
@@ -4216,6 +4359,7 @@ const COMANDI = {
     delete vista.pick.film;
     disegna();
   },
+  stagioni: (b) => cambiaStagioni(stagioniScritte().length + +b.dataset.n),
   yr: (b) => {
     vista.y = +b.dataset.n;
     disegna();
@@ -4501,6 +4645,7 @@ document.addEventListener('submit', async (e) => {
 document.addEventListener('change', async (e) => {
   const t = e.target;
   if (t.id === 'e-st') return allineaScheda();
+  if (t.id === 'e-ns') return cambiaStagioni(numeroScritto(t.value));
   if (t.id === 'e-isbn') {
     t.value = isbnValido(t.value) || t.value;
     return usaIsbn(t.value);
