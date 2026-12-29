@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=' 'sha256-03WF2D1wJNMmdcljmJkZjcQg4qtMrO0Sw7XuT3+dHE4='; style-src 'unsafe-inline'; style-src-elem 'sha256-m0APNVIqjcHhYkQuP7UoQFcuQ/5Xs/DCxwdPBDCsu14='; style-src-attr 'unsafe-inline'; font-src data:; img-src 'self' data: blob: https://image.tmdb.org https://www.ibs.it https://img2.libreriauniversitaria.it https://covers.openlibrary.org https://archive.org https://*.archive.org; connect-src 'self' https://api.themoviedb.org https://openlibrary.org; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=' 'sha256-iaXiZZ78XniBLPcsrJ8dui5ph6ZJBT9roB052wHGidY='; style-src 'unsafe-inline'; style-src-elem 'sha256-m0APNVIqjcHhYkQuP7UoQFcuQ/5Xs/DCxwdPBDCsu14='; style-src-attr 'unsafe-inline'; font-src data:; img-src 'self' data: blob: https://image.tmdb.org https://www.ibs.it https://img2.libreriauniversitaria.it https://covers.openlibrary.org https://archive.org https://*.archive.org; connect-src 'self' https://api.themoviedb.org https://openlibrary.org; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Collezione</title>
@@ -4724,6 +4724,23 @@ addEventListener('resize', () => {
 });
 
 /* ---------- avvio ---------- */
+/* una volta sola: i titoli aggiunti come finiti prima del 29 dicembre 2026 erano rimasti senza data. Prendono quella del
+   giorno in cui sono stati aggiunti. Le importazioni arrivano dopo e non sono toccate: lì la data manca nel file */
+const dateMancanti = async () => {
+  if (!archivio || stato.set.dd || stato.set.demo) return;
+  const l = [...stato.it.values()]
+    .filter((x) => x.st === 'done' && !x.d && !x.v && x.a && !(x.b > x.a))
+    .map((x) => segna(x, { ...x, d: x.a }));
+  if (l.length) {
+    await scriviTutti(
+      'it',
+      l.map((x) => [x.id, x]),
+    );
+    l.forEach((x) => stato.it.set(x.id, x));
+    novita();
+  }
+  await imposta('dd', 1);
+};
 (async () => {
   try {
     archivio = await apriArchivio();
@@ -4748,6 +4765,7 @@ addEventListener('resize', () => {
     );
     await imposta('demo', true);
   }
+  await dateMancanti().catch(() => {});
   disegna(0);
   if (inScheda()) avviso();
   else ricorda();
