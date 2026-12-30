@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=' 'sha256-iaXiZZ78XniBLPcsrJ8dui5ph6ZJBT9roB052wHGidY='; style-src 'unsafe-inline'; style-src-elem 'sha256-m0APNVIqjcHhYkQuP7UoQFcuQ/5Xs/DCxwdPBDCsu14='; style-src-attr 'unsafe-inline'; font-src data:; img-src 'self' data: blob: https://image.tmdb.org https://www.ibs.it https://img2.libreriauniversitaria.it https://covers.openlibrary.org https://archive.org https://*.archive.org; connect-src 'self' https://api.themoviedb.org https://openlibrary.org; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=' 'sha256-EQUKUwnGfcnC7P8kLZTUQCttSZdKzoUGZqLBbUWSfeY='; style-src 'unsafe-inline'; style-src-elem 'sha256-m0APNVIqjcHhYkQuP7UoQFcuQ/5Xs/DCxwdPBDCsu14='; style-src-attr 'unsafe-inline'; font-src data:; img-src 'self' data: blob: https://image.tmdb.org https://www.ibs.it https://img2.libreriauniversitaria.it https://covers.openlibrary.org https://archive.org https://*.archive.org; connect-src 'self' https://api.themoviedb.org https://openlibrary.org https://*.workers.dev; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Collezione</title>
@@ -1397,8 +1397,18 @@ const indicePrezzi = new Map(),
     });
   };
 usaListino();
-const prezzoDi = (t, by, isbn) =>
+const delListino = (t, by, isbn) =>
   indicePrezzi.get(isbn) || (/christie/i.test(by || '') ? indicePrezzi.get(normale(t)) : null);
+/* sopra il listino vale l'ultimo prezzo nuovo letto dallo sportello (set.pv, per ISBN): prima quello della sua edizione,
+   poi quello dell'edizione in vendita. L'usato resta quello del listino finché non ne arriva uno nuovo */
+const ultimoPrezzo = (isbn) => (isbn && stato.set.pv?.[isbn]?.n) || 0;
+const prezzoDi = (t, by, isbn) => {
+  const p = delListino(t, by, isbn),
+    mio = ultimoPrezzo(isbn);
+  if (mio) return { ...p, i: isbn, n: mio };
+  const n = p && ultimoPrezzo(p.i);
+  return n ? { ...p, n } : p;
+};
 const prezzoNuovo = (x) => x.pn ?? prezzoDi(x.t, x.by, x.isbn)?.n ?? null,
   prezzoUsato = (x) => x.pu ?? prezzoDi(x.t, x.by, x.isbn)?.u ?? null;
 const somma = (l) => {
@@ -1468,6 +1478,7 @@ const tutteLeCollane = () =>
         ann: annunci([...d, ...M]),
         box: LISTINO.box[chiaveCollana(c)] && {
           ...LISTINO.box[chiaveCollana(c)],
+          n: ultimoPrezzo(LISTINO.box[chiaveCollana(c)].i) || LISTINO.box[chiaveCollana(c)].n,
           mio: c.bx === LISTINO.box[chiaveCollana(c)].i,
         },
       };
@@ -2080,7 +2091,7 @@ const VISTE = {
         '</div>' +
         '<p class="m" style="font-size:15px;margin-top:12px;max-width:62ch">Conto solo i' +
         ' libri con un prezzo letto in un negozio o in un annuncio' +
-        (LISTINO.d ? `, il ${dataDetta(LISTINO.d, 1)}` : '') +
+        (LISTINO.d && !stato.set.sp ? `, il ${dataDetta(LISTINO.d, 1)}` : '') +
         ', o scritto da te' +
         (mano ? ` (${mano})` : '') +
         '.' +
@@ -2345,6 +2356,9 @@ const VISTE = {
       '<label class="fd"><span>Chiave TMDB<br><small class="m">per cercare film e serie' +
       `</small></span><input id="s-key" autocomplete="off" value="${stato.set.key ? '••••••••' : ''}` +
       '" placeholder="incolla qui"></label>' +
+      '<label class="fd"><span>Prezzi dei libri<br><small class="m">' +
+      `${statoSportello()}</small></span><input id="s-sp" type="url" inputmode="url" autocomplete="off"` +
+      ` autocapitalize="off" spellcheck="false" value="${esc(stato.set.sp || '')}" placeholder="incolla qui"></label>` +
       '<button class="rw" data-a="fill" style="min-height:52px;align-items:center">Completa' +
       ' locandine e durate<span class="m">' +
       [...stato.it.values()].filter(daCompletare).length +
@@ -2354,7 +2368,7 @@ const VISTE = {
       '</a>' +
       '<p class="m" style="font-size:14px;margin-top:18px;max-width:62ch">Dati e immagini' +
       ' di film e serie da TMDB: questo prodotto usa l’API di TMDB ma non è approvato né' +
-      ' certificato da TMDB. Dati dei libri da Open Library. Tutto resta su questo' +
+      ' certificato da TMDB. Dati dei libri da Open Library, prezzi da Libreria Universitaria. Tutto resta su questo' +
       ' dispositivo.</p></div>'
     );
   },
@@ -3265,6 +3279,7 @@ const salvaScheda = async () => {
   await salvaVoce(x);
   chiudi();
   disegna();
+  leggiPrezzi();
 };
 const apriCollana = (id) => {
   const o = tutteLeCollane().find((o) => o.c.id === id);
@@ -4685,6 +4700,7 @@ document.addEventListener('change', async (e) => {
     disegna();
     return apriCollana(c.id);
   }
+  if (t.id === 's-sp') return collegaSportello(t.value);
   if (t.id === 's-key') {
     const v = t.value.trim();
     if (v && !v.includes('•')) {
@@ -4708,6 +4724,7 @@ document.addEventListener('change', async (e) => {
             : 'Niente di nuovo nel file';
       disegna();
       messaggio(nota ? `${fatto}. ${nota}` : fatto, n + u ? annullaUltima : undefined);
+      leggiPrezzi();
     } catch (x) {
       if (x.message === 'scrittura') guasto(x);
       else messaggio('File non riconosciuto');
@@ -4722,6 +4739,106 @@ addEventListener('resize', () => {
     disegna();
   }
 });
+
+/* ---------- prezzi di oggi: chiesti a ogni apertura allo sportello del proprietario (sportello/worker.js) ---------- */
+/* set.sp: indirizzo dello sportello. set.pv: per ogni ISBN, g giorno dell'ultima lettura, n ultimo prezzo di copertina,
+   no se il negozio non ha quell'edizione. Un prezzo resta finché non se ne legge uno nuovo */
+const PER_RICHIESTA = 4,
+  PER_APERTURA = 160;
+/* gli ISBN che servono: prima i libri suoi, poi i volumi che mancano alle collane, poi gli altri */
+const isbnDaSeguire = () => {
+  const L = [...stato.it.values()].filter((x) => x.k === 'libro'),
+    pv = stato.set.pv || {},
+    C = tutteLeCollane();
+  return [
+    ...new Set(
+      [
+        ...L.filter(posseduto),
+        ...C.flatMap((o) => [{ isbn: o.box?.i }, ...o.mis.map((t) => ({ t, by: o.by }))]),
+        ...L,
+      ].flatMap((x) => {
+        const vendita = delListino(x.t, x.by, x.isbn)?.i;
+        return x.isbn && !pv[x.isbn]?.no ? [x.isbn] : [x.isbn, vendita];
+      }),
+    ),
+  ].filter((i) => i && isbnValido(i) === i);
+};
+const statoSportello = () => {
+  if (!stato.set.sp) return 'aggiornati a ogni apertura, con l’indirizzo di Cloudflare';
+  const l = isbnDaSeguire(),
+    n = l.filter((i) => stato.set.pv?.[i]?.g === oggi()).length;
+  return l.length
+    ? `letti oggi ${migliaia(n)} su ${plurale(l.length, 'libro', 'libri')}`
+    : 'nessun libro da leggere';
+};
+let leggendo = false;
+/* restituisce quanti ne ha letti, oppure -1 se lo sportello non risponde */
+const leggiPrezzi = async () => {
+  if (leggendo || !stato.set.sp || stato.set.demo || navigator.onLine === false) return 0;
+  leggendo = true;
+  const saltati = new Set();
+  let letti = 0,
+    cambiati = 0,
+    quanti = PER_RICHIESTA;
+  try {
+    while (letti + saltati.size < PER_APERTURA) {
+      const pv = stato.set.pv || {},
+        l = isbnDaSeguire()
+          .filter((i) => pv[i]?.g !== oggi() && !saltati.has(i))
+          .sort((a, b) => (pv[a]?.g || '').localeCompare(pv[b]?.g || ''))
+          .slice(0, quanti);
+      if (!l.length) break;
+      let r;
+      try {
+        r = await scarica(`${stato.set.sp}/?isbn=${l.join()}`);
+      } catch {}
+      if (!r?.ok || !Array.isArray(r.dati)) {
+        /* forse era troppo in una volta: si riprova con un libro solo, poi si lascia stare fino alla prossima apertura */
+        if (quanti === 1) return letti || -1;
+        quanti = 1;
+        continue;
+      }
+      const nuovi = {};
+      l.forEach((i) => {
+        const z = r.dati.find((z) => z?.isbn === i),
+          n = z?.nuovo;
+        if (/^(ok|esaurito)$/.test(z?.esito) && typeof n === 'number' && n > 0 && n < 1e5)
+          nuovi[i] = { g: oggi(), n: Math.round(n * 100) / 100 };
+        else if (z?.esito === 'assente') nuovi[i] = { ...pv[i], g: oggi(), no: 1 };
+        else saltati.add(i);
+      });
+      const fatti = Object.keys(nuovi);
+      if (!fatti.length && saltati.size >= 12) return letti || -1;
+      if (!fatti.length) continue;
+      cambiati += fatti.filter((i) => nuovi[i].n !== pv[i]?.n).length;
+      letti += fatti.length;
+      await imposta('pv', { ...stato.set.pv, ...nuovi });
+    }
+    return letti;
+  } finally {
+    leggendo = false;
+    /* si ridisegna solo se i prezzi si vedono e non c'è niente di aperto */
+    if (cambiati && !$('.veil') && vista.v === 'libri' && vista.t.libri === 'val') disegna();
+  }
+};
+const collegaSportello = async (v) => {
+  v = v.trim();
+  const u = v && /^https:\/\/[\w.-]+\.workers\.dev(?=\/|$)/.exec(v.includes('://') ? v : 'https://' + v)?.[0];
+  if (v && !u) return messaggio('Indirizzo non valido: finisce con workers.dev');
+  if ((u || '') === (stato.set.sp || '')) return;
+  await imposta('sp', u || '');
+  if (!u) return disegna();
+  messaggio('Leggo i prezzi…');
+  const n = await leggiPrezzi();
+  if (vista.v === 'numeri' && !$('.veil')) disegna();
+  messaggio(
+    n < 0
+      ? 'Nessuna risposta: controlla l’indirizzo'
+      : n
+        ? `Prezzi letti: ${plurale(n, 'libro', 'libri')}`
+        : 'Indirizzo salvato',
+  );
+};
 
 /* ---------- avvio ---------- */
 /* una volta sola: i titoli aggiunti come finiti prima del 29 dicembre 2026 erano rimasti senza data. Prendono quella del
@@ -4770,9 +4887,12 @@ const dateMancanti = async () => {
   if (inScheda()) avviso();
   else ricorda();
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) ricorda();
+    if (document.hidden) return;
+    ricorda();
+    leggiPrezzi();
   });
   navigator.storage?.persist?.().catch(() => {});
+  leggiPrezzi();
   if (
     'serviceWorker' in navigator &&
     (location.protocol === 'https:' || location.hostname === 'localhost') &&

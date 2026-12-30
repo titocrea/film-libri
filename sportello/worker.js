@@ -22,7 +22,7 @@ const leggi = (negozio, isbn, chi) =>
       Accept: 'text/html',
       'Accept-Language': 'it-IT,it;q=0.9',
     },
-    signal: AbortSignal.timeout(12000),
+    signal: AbortSignal.timeout(8000),
   });
 
 const euro = (t) => (t ? +t.replace(/\./g, '').replace(',', '.') : null);
@@ -39,8 +39,9 @@ const interpreta = (t, isbn) => {
     dati = +(t.match(/"price"\s*:\s*"?([\d.]+)/)?.[1] || 0),
     stato = t.match(/"availability"\s*:\s*"[^"]*?(\w+)"/)?.[1] || '';
   if (!vendita || Math.abs(vendita - dati) > 0.011) return { esito: 'incerto', vendita, listino, dati, stato };
-  if (/OutOfStock|Discontinued|SoldOut/i.test(stato)) return { esito: 'esaurito', stato };
-  return { esito: 'ok', nuovo: Math.max(listino || 0, vendita), vendita, stato };
+  if (/Discontinued/i.test(stato)) return { esito: 'assente', stato };
+  /* esaurito: per ora non lo spediscono, ma il prezzo di copertina è quello */
+  return { esito: /OutOfStock|SoldOut/i.test(stato) ? 'esaurito' : 'ok', nuovo: Math.max(listino || 0, vendita), vendita, stato };
 };
 
 const prezzo = async (isbn, chi) => {
@@ -79,7 +80,7 @@ const controllo = async (chi) => {
       }
     }),
   );
-  return risposta(`Sportello dei prezzi acceso (versione 2).\nLibro di prova: ${PROVA}\n\n${righe.join('\n')}\n`);
+  return risposta(`Sportello dei prezzi acceso (versione 3).\nLibro di prova: ${PROVA}\n\n${righe.join('\n')}\n`);
 };
 
 /* ?vedi=universitaria&isbn=...: la pagina senza stili, disegni e programmi, per capire com'è fatta */
