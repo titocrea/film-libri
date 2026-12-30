@@ -1,14 +1,15 @@
 /* Sportello dei prezzi, per l'app Collezione: un Worker di Cloudflare, che si aggiorna da solo a ogni modifica di questo file.
-   Un'app web non può leggere le pagine di un negozio: questo programma le legge al suo posto e gliele passa così come sono.
-   Legge SOLO la pagina di un libro, dal suo ISBN, nei tre negozi qui sotto, e risponde solo all'app.
-   Non conserva nulla: né i libri chiesti né chi li chiede. */
+   Un'app web non può leggere le pagine di un negozio: questo programma apre la pagina di un libro, dal suo ISBN, e risponde
+   con il prezzo di copertina. Non conserva nulla: né i libri chiesti né chi li chiede. */
 const APP = 'https://titocrea.github.io';
 const NEGOZI = {
+  universitaria: (i) => `https://www.libreriauniversitaria.it/libro/libro/${i}`,
+  /* il 30 dicembre 2026 questi due rifiutano le richieste che arrivano da Cloudflare (403) */
   feltrinelli: (i) => `https://www.lafeltrinelli.it/libro/e/${i}`,
   ibs: (i) => `https://www.ibs.it/libro/e/${i}`,
-  universitaria: (i) => `https://www.libreriauniversitaria.it/libro/libro/${i}`,
 };
 const PROVA = '9788804728962'; /* Poirot a Styles Court, 14 euro il 29 dicembre 2026 */
+const MASSIMO = 4; /* libri per richiesta */
 
 const isbnGiusto = (i) =>
   /^97[89]\d{10}$/.test(i) && [...i].reduce((s, c, n) => s + c * (n % 2 ? 3 : 1), 0) % 10 === 0;
@@ -24,65 +25,91 @@ const leggi = (negozio, isbn, chi) =>
     signal: AbortSignal.timeout(12000),
   });
 
-const testo = (t, stato = 200) =>
+const euro = (t) => (t ? +t.replace(/\./g, '').replace(',', '.') : null);
+
+/* Libreria Universitaria. Il prezzo vale solo se la pagina è proprio quella del libro chiesto e se quello scritto
+   nei dati della pagina è lo stesso che si legge: altrimenti nessun prezzo, mai uno incerto.
+   nuovo: prezzo di copertina (quello barrato, quando c'è lo sconto) */
+const interpreta = (t, isbn) => {
+  if (!new RegExp(`"(?:gtin(?:13)?|isbn)"\\s*:\\s*"${isbn}"`).test(t)) return { esito: 'assente' };
+  const riga = t.match(/class="price-row"[^>]*>([\s\S]*?)<\/div>/)?.[1] || '',
+    cifra = (c) => euro(riga.match(new RegExp(`class="${c}"[^>]*>\\s*(?:€|&euro;)?\\s*([\\d.]+,\\d\\d)`))?.[1]),
+    vendita = cifra('current-price'),
+    listino = cifra('catalog-price'),
+    dati = +(t.match(/"price"\s*:\s*"?([\d.]+)/)?.[1] || 0),
+    stato = t.match(/"availability"\s*:\s*"[^"]*?(\w+)"/)?.[1] || '';
+  if (!vendita || Math.abs(vendita - dati) > 0.011) return { esito: 'incerto', vendita, listino, dati, stato };
+  if (/OutOfStock|Discontinued|SoldOut/i.test(stato)) return { esito: 'esaurito', stato };
+  return { esito: 'ok', nuovo: Math.max(listino || 0, vendita), vendita, stato };
+};
+
+const prezzo = async (isbn, chi) => {
+  try {
+    const r = await leggi('universitaria', isbn, chi);
+    if (r.status === 404 || r.status === 410) return { isbn, esito: 'assente' };
+    if (!r.ok) return { isbn, esito: 'errore', stato: r.status };
+    return { isbn, ...interpreta(await r.text(), isbn) };
+  } catch (e) {
+    return { isbn, esito: 'errore', stato: e.name };
+  }
+};
+
+const risposta = (t, stato = 200, tipo = 'text/plain') =>
   new Response(t, {
     status: stato,
-    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+    headers: {
+      'Content-Type': tipo + '; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Access-Control-Allow-Origin': APP,
+      Vary: 'Origin',
+    },
   });
 
-/* aprendo l'indirizzo dal browser: dice quali negozi rispondono */
+/* aprendo l'indirizzo dal browser: dice se funziona */
 const controllo = async (chi) => {
   const righe = await Promise.all(
     Object.keys(NEGOZI).map(async (n) => {
       try {
-        const r = await leggi(n, PROVA, chi),
-          t = await r.text(),
-          prezzi = [...new Set((t.match(/\d{1,3},\d\d(?=\s*(?:€|&euro;|&#8364;))/g) || []).slice(0, 12))];
-        const bene = r.ok && t.includes(PROVA);
-        return (
-          `${bene ? 'OK' : 'NO'}  ${n}: risposta ${r.status}, ${Math.round(t.length / 1000)} mila caratteri` +
-          (prezzi.length ? `, prezzi visti ${prezzi.join(' / ')}` : '')
-        );
+        const r = await leggi(n, PROVA, chi);
+        if (n !== 'universitaria' || !r.ok) return `${r.ok ? 'OK' : 'NO'}  ${n}: risposta ${r.status}`;
+        const p = interpreta(await r.text(), PROVA);
+        return `${p.esito === 'ok' ? 'OK' : 'NO'}  ${n}: ${JSON.stringify(p)}`;
       } catch (e) {
         return `NO  ${n}: ${e.name}`;
       }
     }),
   );
-  return testo(`Sportello dei prezzi acceso (versione 1).\nLibro di prova: ${PROVA}\n\n${righe.join('\n')}\n`);
+  return risposta(`Sportello dei prezzi acceso (versione 2).\nLibro di prova: ${PROVA}\n\n${righe.join('\n')}\n`);
 };
 
-/* ?vedi=feltrinelli: la pagina di prova senza stili, disegni e programmi, per capire com'è fatta */
-const vedi = async (n, chi) => {
-  const r = await leggi(n, PROVA, chi),
+/* ?vedi=universitaria&isbn=...: la pagina senza stili, disegni e programmi, per capire com'è fatta */
+const vedi = async (n, isbn, chi) => {
+  const r = await leggi(n, isbn, chi),
     t = await r.text(),
     dati = t.match(/<script[^>]*ld\+json[^>]*>[\s\S]*?<\/script>/gi) || [],
     corpo = t
       .slice(Math.max(0, t.search(/<h1/i)))
       .replace(/<(script|style|svg|noscript)\b[\s\S]*?<\/\1>/gi, '')
       .replace(/\s+/g, ' ');
-  return testo(`${r.status} ${r.url}\n\n${dati.join('\n').slice(0, 15000)}\n\n${corpo.slice(0, 60000)}`);
+  return risposta(`${r.status} ${r.url}\n\n${dati.join('\n').slice(0, 15000)}\n\n${corpo.slice(0, 60000)}`);
 };
 
 export default {
   async fetch(chi) {
     const u = new URL(chi.url),
-      negozio = u.searchParams.get('negozio'),
-      isbn = u.searchParams.get('isbn') || '',
+      isbn = u.searchParams.get('isbn'),
       v = u.searchParams.get('vedi');
-    if (chi.method !== 'GET') return testo('Solo lettura', 405);
-    if (v) return Object.hasOwn(NEGOZI, v) ? vedi(v, chi) : testo('Negozio sconosciuto', 400);
-    if (!negozio) return u.pathname === '/' ? controllo(chi) : testo('Niente qui', 404);
-    if (chi.headers.get('Origin') !== APP) return testo('Rispondo solo all’app', 403);
-    if (!Object.hasOwn(NEGOZI, negozio) || !isbnGiusto(isbn)) return testo('Richiesta non valida', 400);
-    const intestazioni = { 'Access-Control-Allow-Origin': APP, Vary: 'Origin', 'Cache-Control': 'no-store' };
-    try {
-      const r = await leggi(negozio, isbn, chi);
-      return new Response(r.body, {
-        status: r.status,
-        headers: { ...intestazioni, 'Content-Type': 'text/plain; charset=utf-8' },
-      });
-    } catch {
-      return new Response('Il negozio non risponde', { status: 504, headers: intestazioni });
-    }
+    if (chi.method !== 'GET') return risposta('Solo lettura', 405);
+    if (u.pathname !== '/') return risposta('Niente qui', 404);
+    const lista = [...new Set((isbn || '').split(',').filter(Boolean))];
+    if (lista.length > MASSIMO || !lista.every(isbnGiusto)) return risposta('ISBN non valido', 400);
+    if (v)
+      return Object.hasOwn(NEGOZI, v) ? vedi(v, lista[0] || PROVA, chi) : risposta('Negozio sconosciuto', 400);
+    if (isbn === null) return controllo(chi);
+    return risposta(
+      JSON.stringify(await Promise.all(lista.map((i) => prezzo(i, chi)))),
+      200,
+      'application/json',
+    );
   },
 };
